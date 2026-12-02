@@ -1,0 +1,33 @@
+# To run next to the Prosody version (which uses 5222/5280), pick other
+# ports, e.g. in ejabberd/.env:
+#   XMPP_PORT=25222
+#   HTTP_PORT=25280
+#   ADMIN_PORT=25281
+#   HTTP_BASE=http://localhost:25280
+services:
+  ejabberd:
+    build: .
+    image: xmpp-discord-ejabberd
+    container_name: ejabberd
+    # Never start on its own (not at boot, not after a crash): only when
+    # explicitly started with 'docker compose up -d', setup.sh or tunnel.sh.
+    restart: "no"
+    ports:
+      # Bound to loopback only: reachable from this machine, not the network.
+      - "127.0.0.1:${XMPP_PORT:-5222}:5222" # XMPP clients (Gajim, Dino, ...)
+      - "127.0.0.1:${HTTP_PORT:-5280}:5280" # HTTP: web client, uploads, invite pages
+      - "127.0.0.1:${ADMIN_PORT:-5281}:5281" # Web admin (not shared by tunnel.sh)
+    environment:
+      # Public base URL for links; tunnel.sh sets it to the tunnel's address.
+      HTTP_BASE: ${HTTP_BASE:-http://localhost:5280}
+    volumes:
+      - ./ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro
+      - ./web/conversejs:/opt/ejabberd/web/conversejs:ro
+      # All state, in Docker volumes (the container runs as uid 9000, so a
+      # folder in the repo would need its owner changed first).
+      - database:/opt/ejabberd/database # accounts, rooms, history (SQLite + Mnesia)
+      - upload:/opt/ejabberd/upload     # uploaded files
+
+volumes:
+  database:
+  upload:

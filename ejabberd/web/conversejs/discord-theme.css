@@ -1,0 +1,376 @@
+/*
+ * Discord-style dark theme for Converse.js 14.x
+ *
+ * Builds on Converse's built-in "dracula" dark theme (set as theme/dark_theme
+ * in init.js) and swaps its palette for Discord's. Selectors repeat
+ * Converse's own so these rules win by coming later in the page.
+ *
+ * Served as a static file; hard-refresh the browser after editing.
+ */
+
+/* ---------- Palette ---------- */
+
+.conversejs[data-converse-theme=dracula],
+converse-bg[data-converse-theme=dracula] {
+	--dc-bg-darkest: #1e1f22;    /* outer frame, scrollbar tracks */
+	--dc-bg-sidebar: #2b2d31;    /* channel list, member list */
+	--dc-bg-chat: #313338;       /* message area */
+	--dc-bg-input: #383a40;      /* message box */
+	--dc-bg-hover: #2e3035;      /* message hover */
+	--dc-item-hover: #35373c;    /* sidebar item hover */
+	--dc-item-active: #404249;   /* selected channel */
+	--dc-text: #dbdee1;
+	--dc-text-strong: #f2f3f5;
+	--dc-text-muted: #949ba4;
+	--dc-interactive: #b5bac1;
+	--dc-blurple: #5865f2;
+	--dc-author: #949cf7;        /* message author names */
+	--dc-blurple-hover: #4752c4;
+	--dc-green: #23a55a;
+	--dc-yellow: #f0b232;
+	--dc-red: #f23f43;
+	--dc-link: #00a8fc;
+	--dc-font: "gg sans", "Noto Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+
+	/* Converse's dracula variables, remapped */
+	--cyan: var(--dc-link);
+	--green: var(--dc-green);
+	--green-rgb: 35, 165, 90;
+	--orange: var(--dc-yellow);
+	--orange-rgb: 240, 178, 50;
+	--pink: var(--dc-blurple);
+	--pink-rgb: 88, 101, 242;
+	--purple: var(--dc-blurple);
+	--purple-rgb: 88, 101, 242;
+	--red: var(--dc-red);
+	--red-rgb: 242, 63, 67;
+	--yellow: var(--dc-yellow);
+	--yellow-rgb: 240, 178, 50;
+	--gray: var(--dc-text-muted);
+	--darkgray: var(--dc-bg-darkest);
+	--background-color: var(--dc-bg-chat);
+	--background-color-rgb: 49, 51, 56;
+	--foreground-color: var(--dc-text);
+	--chat-rgb: 181, 186, 193;
+	--muc-rgb: 181, 186, 193;
+	--primary-color: var(--dc-blurple) !important;
+	--primary-rgb: 88, 101, 242;
+	--secondary-color: var(--dc-interactive) !important;
+	--secondary-rgb: 181, 186, 193;
+	--converse-body-color: var(--dc-text) !important;
+	--converse-highlight-color: var(--dc-yellow) !important;
+	--converse-border-color: var(--dc-bg-darkest);
+}
+
+.conversejs[data-converse-theme=dracula] {
+	--controlbox-color: var(--dc-interactive);
+	--focus-color: var(--dc-blurple);
+	--heading-color: var(--dc-text-strong);
+	--link-color: var(--dc-link);
+	--subdued-color: var(--dc-text-muted);
+	--selection-color: var(--dc-blurple);
+	--highlight-color: var(--dc-item-active);
+	--highlight-color-hover: var(--dc-item-hover);
+	--chat-color: var(--dc-interactive);
+	--chat-header-fg-color: var(--dc-text-strong);
+	--chat-header-bg-color: var(--dc-bg-chat);
+	--muc-color: var(--dc-interactive);
+	--muc-header-fg-color: var(--dc-text-strong);
+	--muc-header-bg-color: var(--dc-bg-chat);
+	--headlines-color: var(--dc-blurple);
+	--headlines-header-bg-color: var(--dc-bg-chat);
+	--brand-heading-color: var(--dc-text-strong);
+	--global-background-color: var(--dc-bg-darkest);
+	--primary-color-hover: var(--dc-blurple-hover);
+	--secondary-color-hover: var(--dc-text-strong);
+	--avatar-border-radius: 50%;
+	font-family: var(--dc-font);
+}
+
+/* ---------- Layout surfaces ---------- */
+
+/* Channel list (left) */
+.conversejs[data-converse-theme=dracula] #controlbox,
+.conversejs[data-converse-theme=dracula] #controlbox .box-flyout,
+.conversejs[data-converse-theme=dracula] #controlbox .controlbox-pane {
+	background-color: var(--dc-bg-sidebar);
+	color: var(--dc-interactive);
+	border-color: var(--dc-bg-darkest) !important;
+}
+
+/* Own profile block at the top of the channel list */
+.conversejs[data-converse-theme=dracula] converse-user-profile {
+	border-bottom-color: var(--dc-bg-darkest);
+}
+
+.conversejs[data-converse-theme=dracula] converse-user-profile .username,
+.conversejs[data-converse-theme=dracula] converse-user-profile a.show-profile ~ * a,
+.conversejs[data-converse-theme=dracula] converse-user-profile .user-profile__name {
+	color: var(--dc-text-strong);
+}
+
+.conversejs[data-converse-theme=dracula] #controlbox .xmpp-status__msg {
+	color: var(--dc-text-muted);
+}
+
+.conversejs[data-converse-theme=dracula] #controlbox .list-item {
+	border-radius: 4px;
+	color: var(--dc-text-muted);
+}
+
+.conversejs[data-converse-theme=dracula] #controlbox .list-item:hover {
+	background-color: var(--dc-item-hover);
+	color: var(--dc-text);
+}
+
+.conversejs[data-converse-theme=dracula] .items-list .list-item.open {
+	background-color: var(--dc-item-active);
+	color: var(--dc-text-strong);
+}
+
+.conversejs[data-converse-theme=dracula] #controlbox .list-item.unread-msgs {
+	color: var(--dc-text-strong);
+	font-weight: 600;
+}
+
+.conversejs[data-converse-theme=dracula] .msgs-indicator {
+	background-color: var(--dc-red);
+	color: #fff;
+}
+
+/* Message area */
+.conversejs[data-converse-theme=dracula] .chatbox .box-flyout,
+.conversejs[data-converse-theme=dracula] converse-muc.chatroom .box-flyout .chatroom-body,
+.conversejs[data-converse-theme=dracula] .chatbox .chat-content {
+	background-color: var(--dc-bg-chat);
+	color: var(--dc-text);
+}
+
+/* Channel header: flat with a subtle bottom shadow */
+.conversejs[data-converse-theme=dracula] .chat-head,
+.conversejs[data-converse-theme=dracula] .chatroom .chat-head-chatroom {
+	background-color: var(--dc-bg-chat);
+	color: var(--dc-text-strong);
+	border-bottom: 1px solid var(--dc-bg-darkest);
+	box-shadow: 0 1px 0 rgba(4, 4, 5, 0.2), 0 2px 0 rgba(6, 6, 7, 0.05);
+}
+
+/* Member list (right) */
+.conversejs[data-converse-theme=dracula] converse-muc-sidebar,
+.conversejs[data-converse-theme=dracula] converse-muc-occupants .occupants {
+	background-color: var(--dc-bg-sidebar);
+	border-color: var(--dc-bg-sidebar) !important;
+}
+
+.conversejs[data-converse-theme=dracula] .list-item.occupant {
+	border-radius: 4px;
+}
+
+.conversejs[data-converse-theme=dracula] .list-item.occupant .occupant-nick {
+	color: var(--dc-text-muted);
+}
+
+.conversejs[data-converse-theme=dracula] .list-item.occupant:hover {
+	background-color: var(--dc-item-hover);
+}
+
+.conversejs[data-converse-theme=dracula] .list-item.occupant:hover .occupant-nick {
+	color: var(--dc-text);
+}
+
+/* Draggable divider between messages and member list */
+.conversejs[data-converse-theme=dracula] converse-muc.chatroom converse-split-resize {
+	background-color: var(--dc-bg-sidebar);
+}
+
+.conversejs[data-converse-theme=dracula] converse-muc.chatroom converse-split-resize:hover {
+	background-color: var(--dc-blurple);
+}
+
+/* ---------- Messages ---------- */
+
+.conversejs[data-converse-theme=dracula] .chat-msg:hover {
+	background-color: var(--dc-bg-hover);
+}
+
+/* Usernames: bold, in their own colour so they stand out from the message
+   text. Converse forces link colour with !important, so match it. */
+.conversejs[data-converse-theme=dracula] .message .show-msg-author-modal {
+	color: var(--dc-author) !important;
+}
+
+.conversejs[data-converse-theme=dracula] .chat-msg__heading .chat-msg__author,
+.conversejs[data-converse-theme=dracula] .chat-msg__heading .chat-msg__author a {
+	font-weight: 700;
+}
+
+/* Date separators: thin and subtle */
+.conversejs[data-converse-theme=dracula] .chatroom-body .message .separator {
+	border-bottom: 1px solid #3f4147;
+}
+
+.conversejs[data-converse-theme=dracula] .chat-msg__heading .chat-msg__author a:hover {
+	text-decoration: underline;
+}
+
+/* Images: no frame, just rounded corners */
+.conversejs[data-converse-theme=dracula] .chat-image.img-thumbnail {
+	background: none;
+	border: none;
+	padding: 0;
+	border-radius: 8px;
+}
+
+.conversejs[data-converse-theme=dracula] .chat-msg__time {
+	color: var(--dc-text-muted);
+	font-size: 0.75rem;
+}
+
+.conversejs[data-converse-theme=dracula] .chat-msg__text {
+	color: var(--dc-text);
+}
+
+.conversejs[data-converse-theme=dracula] .chat-msg__text a {
+	color: var(--dc-link);
+}
+
+/* @mentions: blurple pill */
+.conversejs[data-converse-theme=dracula] .message .mention {
+	background-color: rgba(88, 101, 242, 0.3);
+	color: #c9cdfb;
+	border-radius: 3px;
+	padding: 0 2px;
+	font-weight: 500;
+}
+
+/* ---------- Message box ---------- */
+
+/* One rounded box holding the toolbar (emoji, upload, ...) and the text field */
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel {
+	background-color: var(--dc-bg-chat);
+	border-top: none;
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .chat-message-form {
+	background-color: var(--dc-bg-input);
+	border: none !important;
+	border-radius: 8px;
+	margin: 0 1rem 1.25rem;
+	overflow: hidden;
+}
+
+/* "You can't post here" bar, e.g. #announcements for non-moderators */
+.conversejs[data-converse-theme=dracula] converse-muc .muc-bottom-panel.muc-bottom-panel--muted,
+.conversejs[data-converse-theme=dracula] converse-muc converse-muc-bottom-panel.muc-bottom-panel--muted {
+	border-top: none !important;
+	color: var(--dc-text-muted);
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .chat-toolbar {
+	background-color: transparent;
+	border: none;
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .chat-message-form .chat-textarea {
+	background-color: transparent;
+	color: var(--dc-text);
+	border: none;
+	border-radius: 0;
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .send-button {
+	background-color: transparent;
+	border: none;
+	color: var(--dc-interactive);
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .send-button converse-icon,
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .chat-toolbar converse-icon {
+	fill: var(--dc-interactive) !important;
+	color: var(--dc-interactive);
+}
+
+.conversejs[data-converse-theme=dracula] .chatbox .bottom-panel .chat-message-form .chat-textarea::placeholder {
+	color: var(--dc-text-muted);
+}
+
+/* ---------- Buttons, inputs, modals ---------- */
+
+.conversejs[data-converse-theme=dracula] .btn-primary {
+	--converse-btn-bg: var(--dc-blurple);
+	--converse-btn-border-color: var(--dc-blurple);
+	--converse-btn-hover-bg: var(--dc-blurple-hover);
+	--converse-btn-hover-border-color: var(--dc-blurple-hover);
+	--converse-btn-color: #fff;
+}
+
+.conversejs[data-converse-theme=dracula] .form-control {
+	background-color: var(--dc-bg-darkest);
+	border-color: var(--dc-bg-darkest);
+	color: var(--dc-text);
+}
+
+.conversejs[data-converse-theme=dracula] .modal-content,
+.conversejs[data-converse-theme=dracula] .dropdown-menu,
+.conversejs[data-converse-theme=dracula] .popover {
+	background-color: var(--dc-bg-chat);
+	color: var(--dc-text);
+	border-color: var(--dc-bg-darkest);
+}
+
+.conversejs[data-converse-theme=dracula] .toast {
+	--converse-toast-bg: var(--dc-bg-darkest) !important;
+	--converse-toast-color: var(--dc-text);
+}
+
+/* ---------- Resizable channel list ----------
+ * Converse sizes the fullscreen panels with Bootstrap grid percentages.
+ * Above phone width, size them from --dc-sidebar-width instead; it is set on
+ * <html> by sidebar-resize.js when the user drags the handle.
+ */
+
+@media (min-width: 768px) {
+	.conversejs[data-converse-theme=dracula] converse-chats.converse-fullscreen #controlbox:not(.logged-out),
+	.conversejs[data-converse-theme=dracula] converse-chats.converse-fullscreen #controlbox:not(.logged-out) .box-flyout {
+		width: var(--dc-sidebar-width, 240px);
+	}
+
+	.conversejs[data-converse-theme=dracula] converse-chats.converse-fullscreen:not(.converse-singleton) .chatbox:not(#controlbox),
+	.conversejs[data-converse-theme=dracula] converse-chats.converse-fullscreen:not(.converse-singleton) .chatbox:not(#controlbox) .box-flyout {
+		width: calc(100% - var(--dc-sidebar-width, 240px));
+	}
+}
+
+.dc-sidebar-resizer {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	left: calc(var(--dc-sidebar-width, 240px) - 3px);
+	width: 6px;
+	z-index: 1040; /* above converse-root (1031) */
+	cursor: col-resize;
+	touch-action: none;
+}
+
+.dc-sidebar-resizer:hover,
+.dc-sidebar-resizer.dragging {
+	background: linear-gradient(to right, transparent 2px, #5865f2 2px, #5865f2 4px, transparent 4px);
+}
+
+/* Only while logged in, with the channel list showing, above phone width */
+body:not(:has(.conversejs[data-converse-theme=dracula] #controlbox:not(.logged-out))) .dc-sidebar-resizer {
+	display: none;
+}
+
+@media (max-width: 767.98px) {
+	.dc-sidebar-resizer {
+		display: none;
+	}
+}
+
+/* ---------- Scrollbars ---------- */
+
+.conversejs[data-converse-theme=dracula] * {
+	scrollbar-width: thin;
+	scrollbar-color: var(--dc-bg-darkest) transparent;
+}

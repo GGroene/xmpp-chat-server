@@ -1,0 +1,28 @@
+# To run next to the ejabberd version (which uses 5222/5280), pick other
+# ports, e.g. in prosody/.env:
+#   XMPP_PORT=15222
+#   HTTP_PORT=15280
+#   PROSODY_HTTP_BASE=http://localhost:15280/
+services:
+  prosody:
+    image: prosodyim/prosody:13.0
+    container_name: prosody
+    # Never start on its own (not at boot, not after a crash): only when
+    # explicitly started with 'docker compose up -d', setup.sh or tunnel.sh.
+    restart: "no"
+    ports:
+      # Bound to loopback only: reachable from this machine, not the network.
+      - "127.0.0.1:${XMPP_PORT:-5222}:5222" # XMPP clients (Gajim, Dino, ...)
+      - "127.0.0.1:${HTTP_PORT:-5280}:5280" # HTTP: web client, uploads, invite pages
+    environment:
+      # Public base URL for links; tunnel.sh sets it to the tunnel's address.
+      PROSODY_HTTP_BASE: ${PROSODY_HTTP_BASE:-http://localhost:5280/}
+    volumes:
+      - ./prosody.cfg.lua:/etc/prosody/prosody.cfg.lua:ro
+      - ./discord-theme.css:/etc/prosody/discord-theme.css:ro
+      - ./sidebar-resize.js:/etc/prosody/sidebar-resize.js:ro
+      - ./upload-links.js:/etc/prosody/upload-links.js:ro
+      - ./nickname.js:/etc/prosody/nickname.js:ro
+      - ./modules:/etc/prosody/modules:ro
+      # Accounts, rooms, history, uploads, and community modules (custom_plugins/)
+      - ./data:/var/lib/prosody

@@ -1,0 +1,24 @@
+# Server state: accounts, password hashes, messages, uploads, encryption keys
+prosody/data/
+prosody/certs/
+
+# Backups and database copies, wherever they end up
+backups/
+*.tar
+*.tar.gz
+*.tgz
+*.zip
+*.7z
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.db
+*.bak
+
+# Certificates, keys and local secrets
+*.pem
+*.key
+*.crt
+*.p12
+.env
+.env.*

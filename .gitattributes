@@ -1,0 +1,4 @@
+# Keep Unix line endings in every checkout, including Git for Windows with
+# core.autocrlf=true: bash fails on CRLF ("$'\r': command not found").
+* text=auto eol=lf
+*.sh text eol=lf

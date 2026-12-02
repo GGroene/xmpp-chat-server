@@ -1,0 +1,255 @@
+### ejabberd config: Discord-style community server, LOCAL TESTING profile.
+### The ejabberd counterpart of ../prosody/prosody.cfg.lua.
+### For a public deployment see "Moving to a VPS" in README.md.
+
+define_macro:
+  # The domain users live on (user@localhost). Change for a VPS, together
+  # with XMPP_DOMAIN in web/conversejs/init.js.
+  HOST: localhost
+  # Every user gets these channels bookmarked and auto-joined.
+  DEFAULT_ROOMS:
+    - jid: general@groups.@HOST@
+      name: general
+    - jid: nikke@groups.@HOST@
+      name: nikke
+    - jid: announcements@groups.@HOST@
+      name: announcements
+
+# Defines the HTTP_BASE keyword: the public base URL for links (invites,
+# uploads, web client), like "http://localhost:5280". start.sh writes it from
+# the HTTP_BASE environment variable on every start, and tunnel.sh sets that to
+# the tunnel's address. (ejabberd can't read keywords from the environment.)
+include_config_file:
+  /opt/ejabberd/conf/http_base.yml:
+    allow_only:
+      - define_keyword
+
+hosts:
+  - HOST
+
+loglevel: info
+log_rotate_count: 1
+
+# Self-signed certificate that ships with the image, for STARTTLS on 5222.
+certfiles:
+  - /opt/ejabberd/conf/server.pem
+
+# Everything except uploaded files lives in database/ejabberd.db (SQLite).
+# Uploaded files stay on disk in upload/.
+default_db: sql
+sql_type: sqlite
+sql_database: /opt/ejabberd/database/ejabberd.db
+update_sql_schema: true
+
+# Store passwords as salted SCRAM-SHA-256 hashes instead of ejabberd's default,
+# plain text. This also keeps the web client logged in across page reloads:
+# Converse.js saves SCRAM keys instead of the password, and those only match
+# when the server keeps the same salt.
+auth_password_format: scram
+auth_scram_hash: sha256
+
+listen:
+  # XMPP clients (Gajim, Dino, ...)
+  - port: 5222
+    ip: "::"
+    module: ejabberd_c2s
+    max_stanza_size: 262144
+    shaper: c2s_shaper
+    access: c2s
+    starttls_required: true
+  # Everything HTTP: web client, WebSocket, invite pages, uploads.
+  # No web admin here: tunnel.sh shares this port. No /api either.
+  # trusted_proxies is left unset, so X-Forwarded-For from the tunnel is
+  # ignored and visitors' real IPs never reach the server. The cost: they all
+  # share one mod_fail2ban budget.
+  - port: 5280
+    ip: "::"
+    module: ejabberd_http
+    request_handlers:
+      /websocket: ejabberd_http_ws
+      /bosh: mod_bosh
+      /conversejs: mod_http_fileserver
+      /invites: mod_invites
+      # Upload handler that strips photo metadata, then mod_http_upload.
+      /upload: mod_strip_image_metadata
+
+  # Web admin, on its own port so the tunnel (which forwards only 5280)
+  # never exposes it. Log in as admin@localhost.
+  - port: 5281
+    ip: "::"
+    module: ejabberd_http
+    request_handlers:
+      /admin: ejabberd_web_admin
+
+# No federation while testing locally: there is no ejabberd_s2s_in listener,
+# and outgoing s2s is refused (re-enable on a VPS if wanted).
+s2s_access: none
+
+acl:
+  local:
+    user_regexp: ""
+  # A bare username matches that user on this server's domain. (Not
+  # "admin@HOST": macros are only replaced when they are the whole value.)
+  admin:
+    user:
+      - admin
+
+access_rules:
+  local:
+    allow: local
+  c2s:
+    deny: blocked
+    allow: all
+  announce:
+    allow: admin
+  configure:
+    allow: admin
+  # Only server admins create channels.
+  muc_create:
+    allow: admin
+  pubsub_createnode:
+    allow: local
+
+api_permissions:
+  "console commands":
+    from: ejabberd_ctl
+    who: all
+    what: "*"
+  "webadmin commands":
+    from: ejabberd_web_admin
+    who: admin
+    what: "*"
+  "adhoc commands":
+    from: mod_adhoc_api
+    who: admin
+    what: "*"
+
+shaper:
+  # Incoming data per XMPP connection, like Prosody's "10kb/s". Uploads go
+  # over HTTP and are not affected.
+  normal:
+    rate: 10000
+    burst_size: 20000
+
+shaper_rules:
+  max_user_sessions: 10
+  max_user_offline_messages:
+    5000: admin
+    100: all
+  c2s_shaper:
+    none: admin
+    normal: all
+  # Upload quota per user in MB. ejabberd has no global quota like Prosody's
+  # 5 GB: past the hard limit it deletes that user's oldest files until they
+  # are under the soft limit.
+  hard_upload_quota: 5000
+  soft_upload_quota: 4500
+
+modules:
+  mod_adhoc: {}
+  mod_adhoc_api: {}
+  mod_admin_extra: {}
+  mod_announce:
+    access: announce
+  mod_avatar: {}
+  mod_blocking: {}
+  mod_bosh: {}
+  mod_caps: {}
+  mod_carboncopy: {}
+  mod_client_state: {}
+  mod_configure: {}
+  mod_disco: {}
+  mod_ping: {}
+  mod_privacy: {}
+  mod_private: {}
+  mod_pubsub:
+    access_createnode: pubsub_createnode
+    plugins:
+      - flat
+      - pep
+    force_node_config:
+      ## Avoid buggy clients making their bookmarks public
+      storage:bookmarks:
+        access_model: whitelist
+  mod_push: {}
+  mod_push_keepalive: {}
+  mod_roster:
+    versioning: true
+  mod_stream_mgmt:
+    resend_on_timeout: if_offline
+  mod_vcard: {}
+  mod_vcard_xupdate: {}
+  mod_offline:
+    access_max_user_messages: max_user_offline_messages
+  # (mod_version and mod_last left out: they tell any client the server's
+  # version/OS and when users were last seen)
+
+  # Server-side history for 1:1 chats. ejabberd has no automatic expiry like
+  # Prosody's archive_expires_after; run "ejabberdctl delete_old_mam_messages
+  # chat 365" from cron if wanted.
+  mod_mam:
+    assume_mam_usage: true
+    default: always
+
+  # Signup only through invite links: of all the ways to create an account
+  # (in-band registration, web registration, invites), only invites may.
+  mod_register:
+    allow_modules:
+      - mod_invites
+    # Reject very weak passwords. ejabberd's estimate is length x character
+    # variety: 24 bits is about 6 lowercase letters or 5 mixed characters. The
+    # web client already asks for at least 8 characters.
+    password_strength: 24
+  mod_invites:
+    landing_page: "@HTTP_BASE@/invites/{{ invite.token }}"
+    webchat_url: "@HTTP_BASE@/conversejs/"
+    site_name: "Chat"
+    token_expire_seconds: 604800 # 7 days
+
+  # Every user gets the channel list (ours, see modules/).
+  mod_default_bookmarks:
+    rooms: DEFAULT_ROOMS
+
+  # The web client: our own page, see web/conversejs/.
+  mod_http_fileserver:
+    docroot: /opt/ejabberd/web/conversejs
+    directory_indices:
+      - index.html
+
+  # Failed logins: after 5 failures from one IP, that IP is banned for a minute.
+  mod_fail2ban:
+    c2s_max_auth_failures: 5
+    c2s_auth_ban_lifetime: 1 # minute
+
+  # "Text channels": group chats.
+  mod_muc:
+    host: groups.@HOST@
+    name: Channels
+    access:
+      - allow
+    access_admin:
+      - allow: admin
+    access_create: muc_create
+    access_persistent: muc_create
+    access_mam:
+      - allow
+    # Clients load older messages from MAM; this is what joiners get up front.
+    history_size: 50
+    default_room_options:
+      persistent: true
+      public: true
+      members_only: false # No s2s, so only local users can join anyway
+      mam: true # Persistent, searchable channel history, kept forever
+      allow_subscription: true
+  mod_muc_admin: {}
+
+  # File and image sharing. Served through mod_strip_image_metadata (ours).
+  mod_http_upload:
+    put_url: "@HTTP_BASE@/upload"
+    docroot: /opt/ejabberd/upload
+    max_size: 104857600 # 100 MB per file
+    thumbnail: false
+    # rm_on_unregister: true is the default, files are otherwise kept forever.
+  mod_http_upload_quota:
+    max_days: infinity
+  mod_strip_image_metadata: {}

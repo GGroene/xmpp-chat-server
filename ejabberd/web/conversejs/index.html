@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<!--
+  Converse.js web client page, served by mod_http_fileserver at /conversejs/.
+
+  ejabberd has a built-in mod_conversejs, but its conversejs_options only take
+  strings, numbers and booleans (no lists such as allowed_image_domains) and it
+  can't add our own scripts without hosting all of Converse locally. So this
+  page is written by hand instead, like the one Prosody's mod_conversejs
+  generates: Converse itself still comes from the official CDN, pinned.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1e1f22">
+<title>Chat</title>
+<link rel="stylesheet" href="https://cdn.conversejs.org/14.0.1/dist/converse.min.css">
+<link rel="stylesheet" href="discord-theme.css">
+<!-- Classic scripts run before the module scripts below, so their
+     "converse-loaded" listeners are in place when Converse loads. -->
+<script src="sidebar-resize.js"></script>
+<script src="upload-links.js"></script>
+<script src="password-change.js"></script>
+<script src="nickname.js"></script>
+<script type="module" src="https://cdn.conversejs.org/14.0.1/dist/converse.min.js" charset="utf-8"></script>
+<script type="module" src="init.js"></script>
+</head>
+<body>
+<noscript>
+<p>This chat needs JavaScript. You can also use an XMPP app such as
+<a href="https://gajim.org/">Gajim</a>, <a href="https://dino.im/">Dino</a> or
+<a href="https://conversations.im/">Conversations</a>.</p>
+</noscript>
+</body>
+</html>
