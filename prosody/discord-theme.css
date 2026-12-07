@@ -256,7 +256,6 @@ converse-bg[data-converse-theme=dracula] {
 	border: none !important;
 	border-radius: 8px;
 	margin: 0 1rem 1.25rem;
-	overflow: hidden;
 }
 
 /* "You can't post here" bar, e.g. #announcements for non-moderators */
