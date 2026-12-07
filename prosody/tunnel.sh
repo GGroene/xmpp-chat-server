@@ -68,10 +68,12 @@ echo "    $url"
 echo "==> Pointing Prosody at the tunnel"
 PROSODY_HTTP_BASE="$url/" docker compose up -d >/dev/null 2>&1
 
-# The new hostname takes a moment to resolve and to reach Prosody.
+# The new hostname takes a moment to resolve and to reach Prosody: Cloudflare
+# can take ~2 min to publish it, and a router may cache the earlier "no such
+# name" answer for a minute more. So wait up to ~5 min.
 echo "==> Waiting for the tunnel to answer"
 reachable=""
-for _ in $(seq 60); do
+for _ in $(seq 150); do
 	if curl -fs -o /dev/null "$url/conversejs/"; then reachable=1; break; fi
 	sleep 2
 done
