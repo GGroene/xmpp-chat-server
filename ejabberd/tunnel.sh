@@ -17,8 +17,9 @@ if ! command -v cloudflared >/dev/null; then
 	exit 1
 fi
 
-# HTTP_PORT may come from .env (see docker-compose.yml).
-http_port="${HTTP_PORT:-$(sed -n 's/^HTTP_PORT=//p' .env 2>/dev/null)}"
+# HTTP_PORT may come from .env (see docker-compose.yml). There may be no .env:
+# without '|| true', errexit would then end the script here without a word.
+http_port="${HTTP_PORT:-$(sed -n 's/^HTTP_PORT=//p' .env 2>/dev/null || true)}"
 http_port="${http_port:-5280}"
 
 log="$(mktemp)"
@@ -46,7 +47,8 @@ cf_pid=$!
 
 url=""
 for _ in $(seq 60); do
-	url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$log" | head -1 || true)"
+	# Not api.trycloudflare.com: that's in the error when no tunnel is created.
+	url="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' "$log" | grep -vF 'https://api.' | head -1 || true)"
 	[ -n "$url" ] && break
 	if ! kill -0 "$cf_pid" 2>/dev/null; then
 		echo "cloudflared exited:" >&2
@@ -66,11 +68,14 @@ echo "==> Pointing ejabberd at the tunnel"
 # start.sh turns HTTP_BASE into the config's HTTP_BASE keyword on start.
 HTTP_BASE="$url" docker compose up -d >/dev/null 2>&1
 
-# The new hostname takes a moment to resolve and to reach ejabberd.
+# The new hostname takes a moment to resolve and to reach ejabberd: Cloudflare
+# can take ~2 min to publish it, and a router may cache the earlier "no such
+# name" answer for a minute more. So wait up to ~5 min.
 echo "==> Waiting for the tunnel to answer"
 reachable=""
-for _ in $(seq 60); do
+for _ in $(seq 150); do
 	if curl -fs -o /dev/null "$url/conversejs/"; then reachable=1; break; fi
+	kill -0 "$cf_pid" 2>/dev/null || break # cloudflared died: stop waiting
 	sleep 2
 done
 if [ -z "$reachable" ]; then

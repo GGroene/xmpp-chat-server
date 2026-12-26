@@ -12,8 +12,15 @@
 -- detected by their content, not the type the client claimed. Other files
 -- (GIF, HEIC, video, ...) are left unchanged, and end-to-end encrypted
 -- uploads can't be read by the server at all.
+--
+-- Lengths inside a file are never trusted: nothing is written past its end.
 
 local modulemanager = require "prosody.core.modulemanager";
+
+-- No real image has this many metadata blocks. Past it, the rest of the file
+-- is zeroed, so a crafted upload can't keep the server busy and no metadata
+-- gets through either.
+local MAX_BLOCKS = 10000;
 
 -- Overwrite length bytes at offset with zeros.
 local function zero(f, offset, length)
@@ -35,38 +42,73 @@ local JPEG_METADATA = {
 	[0xFE] = true; -- COM: comment
 };
 
--- Returns the byte ranges to zero: metadata segments, plus everything after
--- the main image's EOI (secondary MPF images, motion-photo videos, ...).
-local function jpeg_ranges(data)
-	local ranges, pos, size = {}, 3, #data;
+-- Phones store portrait photos sideways, with an EXIF Orientation tag telling
+-- viewers how to turn them. Given an APP1 payload with such a tag, returns a
+-- 32-byte replacement holding only that tag; otherwise nil.
+local function orientation_only(payload)
+	if #payload < 32 or payload:sub(1, 6) ~= "Exif\0\0" then return nil; end
+	local order = payload:sub(7, 8);
+	local endian = order == "MM" and ">" or order == "II" and "<" or nil;
+	if not endian then return nil; end
+	local magic, ifd_offset = string.unpack(endian .. "I2I4", payload, 9);
+	local ifd = 7 + ifd_offset; -- offsets count from the byte order mark
+	if magic ~= 42 or ifd + 1 > #payload then return nil; end
+	local entries = string.unpack(endian .. "I2", payload, ifd);
+	for i = 0, entries - 1 do
+		local entry = ifd + 2 + 12 * i;
+		if entry + 11 > #payload then return nil; end
+		local tag, kind, n, value = string.unpack(endian .. "I2I2I4I2", payload, entry);
+		if tag == 0x0112 then
+			if kind ~= 3 or n ~= 1 or value < 2 or value > 8 then return nil; end -- 1: upright
+			return "Exif\0\0MM\0\42\0\0\0\8\0\1\1\18\0\3\0\0\0\1" .. string.pack(">I2I2I4", value, 0, 0);
+		end
+	end
+	return nil;
+end
+
+-- Zeroes metadata segments, plus everything after the main image's EOI
+-- (secondary MPF images, motion-photo videos, ...).
+local function scrub_jpeg(f, data)
+	local pos, size, count = 3, #data, 0;
 	while pos + 1 <= size do
 		local ff, marker = data:byte(pos, pos + 1);
-		if ff ~= 0xFF then return ranges; end -- not where a marker should be
+		if ff ~= 0xFF then break end -- not where a marker should be
 		if marker == 0xFF then
 			pos = pos + 1; -- fill byte
 		elseif marker == 0xD9 then -- EOI: end of the main image
-			ranges[#ranges + 1] = { pos + 2, size - (pos + 1) };
-			return ranges;
+			zero(f, pos + 1, size - (pos + 1));
+			return count + 1;
 		elseif marker == 0x01 or (marker >= 0xD0 and marker <= 0xD7) then
 			pos = pos + 2; -- markers without a length
 		else
-			if pos + 3 > size then return ranges; end
+			if pos + 3 > size then break end
 			local length = string.unpack(">I2", data, pos + 2);
-			if length < 2 then return ranges; end
+			if length < 2 then break end
 			if JPEG_METADATA[marker] then
-				ranges[#ranges + 1] = { pos + 4, length - 2 };
+				if count >= MAX_BLOCKS then
+					zero(f, pos - 1, size - pos + 1);
+					return count + 1;
+				end
+				local payload = data:sub(pos + 4, pos + 1 + length);
+				zero(f, pos + 3, #payload);
+				local keep = marker == 0xE1 and orientation_only(payload);
+				if keep then
+					f:seek("set", pos + 3);
+					f:write(keep);
+				end
+				count = count + 1;
 			end
 			pos = pos + 2 + length;
 			if marker == 0xDA then
 				-- Start of scan: skip entropy-coded data up to the next real
 				-- marker (FF followed by anything but 00 stuffing or RSTn).
 				local next_marker = data:find("\255[^\0\208-\215]", pos);
-				if not next_marker then return ranges; end
+				if not next_marker then break end
 				pos = next_marker;
 			end
 		end
 	end
-	return ranges;
+	return count;
 end
 
 -- PNG -----------------------------------------------------------------------
@@ -98,6 +140,10 @@ local function scrub_png(f, data)
 		local chunk_end = pos + 12 + length; -- first byte after the CRC
 		if chunk_end - 1 > size then break end
 		if PNG_METADATA[chunk_type] then
+			if count >= MAX_BLOCKS then
+				zero(f, pos - 1, size - pos + 1);
+				return count + 1;
+			end
 			local body = PNG_SCRUBBED .. string.rep("\0", length);
 			f:seek("set", pos + 3);
 			f:write(body, string.pack(">I4", crc32(body)));
@@ -119,14 +165,19 @@ local function scrub_webp(f, data)
 	local pos, count = 13, 0;
 	while pos + 7 <= riff_end do
 		local fourcc, length = string.unpack("<c4I4", data, pos);
-		if fourcc == "VP8X" and length >= 1 then
+		if fourcc == "VP8X" and pos == 13 and length >= 1 and pos + 8 <= #data then -- always first
 			local flags = data:byte(pos + 8);
 			f:seek("set", pos + 7);
 			f:write(string.char(flags & ~0x0C)); -- clear the EXIF and XMP flags
 		elseif fourcc == "EXIF" or fourcc == "XMP " then
+			if count >= MAX_BLOCKS then
+				zero(f, pos - 1, #data - pos + 1);
+				return count + 1;
+			end
 			f:seek("set", pos - 1);
 			f:write("SCRB"); -- unknown chunk type: decoders skip it
-			zero(f, pos + 7, length);
+			-- The claimed length can be up to 4 GB, whatever the file's size.
+			zero(f, pos + 7, math.min(length, #data - (pos + 7)));
 			count = count + 1;
 		end
 		pos = pos + 8 + length + (length % 2);
@@ -142,10 +193,7 @@ function scrub_file(filename)
 	local count, format = 0, nil;
 	if data:sub(1, 3) == "\255\216\255" then
 		format = "JPEG";
-		for _, range in ipairs(jpeg_ranges(data)) do
-			zero(f, range[1] - 1, range[2]);
-			count = count + 1;
-		end
+		count = scrub_jpeg(f, data);
 	elseif data:sub(1, 8) == "\137PNG\r\n\26\n" then
 		format = "PNG";
 		count = scrub_png(f, data);

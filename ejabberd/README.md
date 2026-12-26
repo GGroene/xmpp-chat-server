@@ -114,4 +114,4 @@ Roughly the same as [the Prosody VPS guide](../prosody/VPS.md), with ejabberd na
 2. Set `HTTP_BASE=https://example.com` in `.env`.
 3. TLS: either add `acme:` with your contact address and let ejabberd fetch Let's Encrypt certificates itself (it needs port 80), or put it behind your existing reverse proxy and keep the HTTP listener on plain HTTP.
 4. Federation: add an `ejabberd_s2s_in` listener on 5269 and remove `s2s_access: none`.
-5. In `docker-compose.yml`, publish the ports publicly and use `restart: unless-stopped`.
+5. In `docker-compose.yml`, publish 5222 and your HTTPS port (plus 5269 for federation) publicly, and use `restart: unless-stopped`. **Keep the web admin (5281) on `127.0.0.1`**: it's plain HTTP, so your admin password would cross the internet unencrypted. Reach it through an SSH tunnel instead: `ssh -L 5281:localhost:5281 user@vps`, then open http://localhost:5281/admin/.

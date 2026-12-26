@@ -47,44 +47,52 @@ window.addEventListener("converse-loaded", (event) => {
 							<vCard xmlns="${Strophe.NS.VCARD}"/>
 						</iq>`);
 					return reply?.querySelector("vCard > NICKNAME")?.textContent?.trim() || null;
-				} catch {
-					return null; // no vCard yet
+				} catch (err) {
+					if (err?.querySelector?.("item-not-found")) return null; // no vCard yet
+					throw err; // timeout, disconnect, ...: the nickname is unknown
 				}
 			};
 
+			// Rejects when the profile can't be loaded, and asks again next time.
+			// (Taking that for "no nickname" would rename you to your username.)
 			const wantedNick = async () => {
-				profileNick ??= fetchProfileNick();
-				return (await profileNick) || username();
+				const lookup = (profileNick ??= fetchProfileNick());
+				try {
+					return (await lookup) || username();
+				} catch (err) {
+					if (profileNick === lookup) profileNick = null;
+					throw err;
+				}
 			};
+			const wantedNickOr = (fallback) => wantedNick().catch((err) => {
+				console.warn("nickname: could not load the profile", err);
+				return fallback;
+			});
 
 			// Ask the server for the new nickname in one channel. Converse updates
 			// the channel's "nick" when the server confirms (see watch()).
 			const rename = async (muc) => {
-				const nick = await wantedNick();
+				const nick = await wantedNickOr(null);
 				if (nick && muc.isEntered?.() && muc.get("nick") !== nick) muc.setNickname(nick);
 			};
 
-			// Keep the channel's bookmark on the nickname it actually has.
+			// Keep the channel's bookmark on the nickname it actually has. Only
+			// the nickname: no bookmark is created, and autojoin stays as it is.
 			const watch = (muc) => {
 				if (watched.has(muc)) return;
 				watched.add(muc);
 				muc.on("change:nick", async () => {
 					const nick = muc.get("nick");
-					if (!nick || nick !== (await wantedNick())) return;
+					if (!nick || nick !== (await wantedNickOr(null))) return;
 					try {
-						await api.bookmarks.set({
-							jid: muc.get("jid"),
-							autojoin: true,
-							nick,
-							...(muc.get("name") ? { name: muc.get("name") } : {}),
-						});
+						await api.bookmarks.set({ jid: muc.get("jid"), nick }, false);
 					} catch (err) {
 						console.warn("nickname: could not update the bookmark", err);
 					}
 				});
 			};
 
-			api.listen.on("getNicknameForMUC", async (_muc, nick) => nick || wantedNick());
+			api.listen.on("getNicknameForMUC", async (_muc, nick) => nick || wantedNickOr(username()));
 
 			api.listen.on("enteredNewRoom", (muc) => {
 				watch(muc);
@@ -137,8 +145,11 @@ window.addEventListener("converse-loaded", (event) => {
 				};
 			}
 
-			// A new login may be another account, or a profile changed elsewhere.
+			// A new login may be another account, and the profile may have been
+			// changed elsewhere. After a dropped connection Converse triggers
+			// "reconnected" instead of "connected".
 			api.listen.on("connected", () => { profileNick = null; });
+			api.listen.on("reconnected", () => { profileNick = null; });
 		},
 	});
 });

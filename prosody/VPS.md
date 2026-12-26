@@ -98,6 +98,7 @@ services:
       - ./discord-theme.css:/etc/prosody/discord-theme.css:ro
       - ./sidebar-resize.js:/etc/prosody/sidebar-resize.js:ro
       - ./upload-links.js:/etc/prosody/upload-links.js:ro
+      - ./password-change.js:/etc/prosody/password-change.js:ro
       - ./nickname.js:/etc/prosody/nickname.js:ro
       - ./modules:/etc/prosody/modules:ro
       - ./data:/var/lib/prosody
@@ -105,7 +106,7 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt:ro
 ```
 
-Keep the `discord-theme.css`, `sidebar-resize.js`, `upload-links.js` and `nickname.js` mounts. The config reads these files, and Prosody refuses to start if one is missing. If you drop the theme, also remove the `conversejs_tags` block from the config. The `modules` mount provides `mod_share_libjs`, which styles the invite and registration pages.
+Keep the `discord-theme.css`, `sidebar-resize.js`, `upload-links.js`, `password-change.js` and `nickname.js` mounts. The config reads these files, and Prosody refuses to start if one is missing. If you drop the theme, also remove the `conversejs_tags` block from the config. The `modules` mount provides `mod_share_libjs`, which styles the invite and registration pages.
 
 Then `mkdir -p certs`.
 

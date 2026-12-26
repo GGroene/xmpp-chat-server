@@ -31,6 +31,7 @@
 
 		handle.addEventListener("pointerdown", (e) => {
 			dragging = true;
+			width = null; // a click without a drag must not save the last width
 			handle.setPointerCapture(e.pointerId);
 			handle.classList.add("dragging");
 			document.body.style.userSelect = "none";

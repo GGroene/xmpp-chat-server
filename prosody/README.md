@@ -97,6 +97,7 @@ You can also do most of this from a client: Gajim's room settings and the Conver
 | `discord-theme.css` | Discord-style dark theme for the web client |
 | `sidebar-resize.js` | Drag handle that makes the web client's channel list resizable |
 | `upload-links.js` | Web client plugin that makes upload links work on whatever address the page is open on |
+| `password-change.js` | Web client plugin: changing your password shows the server's reason if it's refused, and otherwise logs you out to log in with the new one |
 | `nickname.js` | Web client plugin: your profile nickname is your nickname in every channel (see [Nicknames](#nicknames)) |
 | `data/` | **All state**: accounts, rooms, history, uploads, community modules. Back this up |
 | `modules/` | Our own Prosody modules: `mod_share_libjs` styles the invite and registration pages, and `mod_strip_image_metadata` strips photo metadata from uploads |
@@ -135,7 +136,7 @@ The script starts a quick tunnel at a random `https://<words>.trycloudflare.com`
 
 - **No location sharing in the web client.** Its "share my location" button is turned off. Native apps like Gajim or Conversations can still send a location if a user chooses to.
 - **Photo metadata is stripped from uploads.** `mod_strip_image_metadata` cleans every uploaded JPEG, PNG and WebP before anyone can download it:
-  - **JPEG:** EXIF (camera, timestamps, **GPS location**, embedded thumbnail), XMP, IPTC, comments, and any extra images or "motion photo" videos phones append after the main picture.
+  - **JPEG:** EXIF (camera, timestamps, **GPS location**, embedded thumbnail), XMP, IPTC, comments, and any extra images or "motion photo" videos phones append after the main picture. Only the EXIF orientation is kept, because without it portrait photos would show up sideways.
   - **PNG:** text and EXIF chunks.
   - **WebP:** EXIF and XMP.
 

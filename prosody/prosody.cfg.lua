@@ -113,8 +113,9 @@ conversejs_options = {
 	allowed_audio_domains = { http_hostname; "localhost" };
 	allowed_video_domains = { http_hostname; "localhost" };
 	-- upload-links.js: point upload links at whatever address the page is on.
+	-- password-change.js: say whether a password change worked.
 	-- nickname.js: your profile nickname is your nickname in every channel.
-	whitelisted_plugins = { "upload-links"; "nickname" };
+	whitelisted_plugins = { "upload-links"; "password-change"; "nickname" };
 	-- Refetch messages from the server on each join instead of reusing the
 	-- browser's copy, so older upload links get fixed too and messages
 	-- deleted on the server disappear.
@@ -126,6 +127,7 @@ conversejs_tags = {
 	"<style>" .. FileContents("discord-theme.css") .. "</style>";
 	"<script>" .. FileContents("sidebar-resize.js") .. "</script>"; -- draggable channel list
 	"<script>" .. FileContents("upload-links.js") .. "</script>"; -- uploads load on any address
+	"<script>" .. FileContents("password-change.js") .. "</script>"; -- says whether it worked
 	"<script>" .. FileContents("nickname.js") .. "</script>"; -- profile nickname in every channel
 }
 conversejs_pwa_color = "#1e1f22"

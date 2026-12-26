@@ -97,8 +97,16 @@ scrub_file(File) ->
     end,
     {length([C || {_, _, C} <- Patches, C]), Format}.
 
-%% A patch is {Offset, Bytes, CountsAsABlock}.
+%% A patch is {Offset, Bytes, CountsAsABlock}. Patches must not overlap. Never
+%% pass a length taken from the file unchecked: the bytes are built in memory.
 zeros(Pos, Len) -> {Pos, <<0:(8 * max(Len, 0))>>, true}.
+
+%% No real image has this many metadata blocks. Past it, the rest of the file
+%% is zeroed, so a crafted upload can't use up the server's memory and no
+%% metadata gets through either.
+-define(MAX_BLOCKS, 10000).
+
+zero_rest(Data, Pos, Acc) -> [zeros(Pos, byte_size(Data) - Pos) | Acc].
 
 %% JPEG ---------------------------------------------------------------
 
@@ -108,10 +116,56 @@ jpeg_metadata(16#ED) -> true;
 jpeg_metadata(16#FE) -> true;
 jpeg_metadata(_) -> false.
 
+%% The patch for one APP1 segment's payload: zeros, except that an EXIF
+%% Orientation tag is kept.
+jpeg_patch(Data, Pos, Len) ->
+    Size = max(0, min(Len, byte_size(Data) - Pos)),
+    case orientation_only(binary:part(Data, Pos, Size)) of
+        none -> zeros(Pos, Size);
+        Keep -> {Pos, <<Keep/binary, 0:(8 * (Size - byte_size(Keep)))>>, true}
+    end.
+
+%% Phones store portrait photos sideways, with an EXIF Orientation tag telling
+%% viewers how to turn them. Given an APP1 payload with such a tag, returns a
+%% 32-byte replacement holding only that tag; otherwise none.
+orientation_only(<<"Exif", 0, 0, Tiff/binary>>) when byte_size(Tiff) >= 26 ->
+    case Tiff of
+        <<"MM", 42:16/big, Ifd:32/big, _/binary>> -> orientation_only(Tiff, Ifd, big);
+        <<"II", 42:16/little, Ifd:32/little, _/binary>> -> orientation_only(Tiff, Ifd, little);
+        _ -> none
+    end;
+orientation_only(_) ->
+    none.
+
+orientation_only(Tiff, Ifd, Endian) when Ifd + 2 =< byte_size(Tiff) ->
+    find_orientation(Tiff, Ifd + 2, uint(Tiff, Ifd, 2, Endian), Endian);
+orientation_only(_, _, _) ->
+    none.
+
+find_orientation(Tiff, Pos, Entries, Endian) when Entries > 0, Pos + 12 =< byte_size(Tiff) ->
+    case uint(Tiff, Pos, 2, Endian) of
+        16#0112 ->
+            case {uint(Tiff, Pos + 2, 2, Endian), uint(Tiff, Pos + 4, 4, Endian),
+                  uint(Tiff, Pos + 8, 2, Endian)} of
+                {3, 1, Value} when Value >= 2, Value =< 8 -> % 1: upright
+                    <<"Exif", 0, 0, "MM", 42:16, 8:32, 1:16,
+                      16#0112:16, 3:16, 1:32, Value:16, 0:16, 0:32>>;
+                _ -> none
+            end;
+        _ ->
+            find_orientation(Tiff, Pos + 12, Entries - 1, Endian)
+    end;
+find_orientation(_, _, _, _) ->
+    none.
+
+uint(Bin, Pos, Len, Endian) ->
+    binary:decode_unsigned(binary:part(Bin, Pos, Len), Endian).
+
 %% Zeroes metadata segments, plus everything after the main image's EOI
 %% (secondary MPF images, motion-photo videos, ...).
 jpeg(Data) -> jpeg(Data, 2, []).
 
+%% Every JPEG patch is one metadata block, so length(Acc) counts them.
 jpeg(Data, Pos, Acc) when Pos + 2 =< byte_size(Data) ->
     Size = byte_size(Data),
     case binary:at(Data, Pos) of
@@ -124,11 +178,17 @@ jpeg(Data, Pos, Acc) when Pos + 2 =< byte_size(Data) ->
                 _ when Pos + 4 > Size -> Acc;
                 Marker ->
                     <<_:Pos/binary, _:16, Len:16, _/binary>> = Data,
+                    IsMetadata = jpeg_metadata(Marker),
                     if
                         Len < 2 -> Acc;
+                        IsMetadata, length(Acc) >= ?MAX_BLOCKS -> zero_rest(Data, Pos, Acc);
                         true ->
-                            Acc1 = case jpeg_metadata(Marker) of
-                                       true -> [zeros(Pos + 4, Len - 2) | Acc];
+                            Acc1 = case IsMetadata of
+                                       true when Marker == 16#E1 ->
+                                           [jpeg_patch(Data, Pos + 4, Len - 2) | Acc];
+                                       true ->
+                                           Left = Size - (Pos + 4),
+                                           [zeros(Pos + 4, min(Len - 2, Left)) | Acc];
                                        false -> Acc
                                    end,
                             Next = Pos + 2 + Len,
@@ -172,14 +232,17 @@ png_metadata(T) -> lists:member(T, [<<"tEXt">>, <<"zTXt">>, <<"iTXt">>, <<"eXIf"
 
 png(Data) -> png(Data, 8, []).
 
+%% Every PNG patch is one metadata block, so length(Acc) counts them.
 png(Data, Pos, Acc) when Pos + 8 =< byte_size(Data) ->
     Size = byte_size(Data),
     <<_:Pos/binary, Len:32, Type:4/binary, _/binary>> = Data,
     End = Pos + 12 + Len, % first byte after the CRC
+    IsMetadata = png_metadata(Type),
     if
         End > Size -> Acc;
+        IsMetadata, length(Acc) >= ?MAX_BLOCKS -> zero_rest(Data, Pos, Acc);
         true ->
-            Acc1 = case png_metadata(Type) of
+            Acc1 = case IsMetadata of
                        true ->
                            %% Replacement type: ancillary, private, safe to
                            %% copy, so decoders skip it.
@@ -201,24 +264,31 @@ png(_Data, _Pos, Acc) ->
 webp(Data) ->
     <<_:4/binary, RiffLen:32/little, _/binary>> = Data,
     RiffEnd = min(byte_size(Data), 8 + RiffLen),
-    Acc = webp(Data, 12, RiffEnd, []),
-    case RiffEnd < byte_size(Data) of
-        true -> [zeros(RiffEnd, byte_size(Data) - RiffEnd) | Acc];
-        false -> Acc
+    case webp(Data, 12, RiffEnd, 0, []) of
+        {full, Acc} -> Acc; % already zeroed to the end of the file
+        {ok, Acc} when RiffEnd < byte_size(Data) -> zero_rest(Data, RiffEnd, Acc);
+        {ok, Acc} -> Acc
     end.
 
-webp(Data, Pos, RiffEnd, Acc) when Pos + 8 =< RiffEnd ->
+webp(Data, Pos, RiffEnd, Count, Acc) when Pos + 8 =< RiffEnd ->
     <<_:Pos/binary, FourCC:4/binary, Len:32/little, _/binary>> = Data,
-    Acc1 = case FourCC of
-               <<"VP8X">> when Len >= 1, Pos + 8 < byte_size(Data) ->
-                   %% Clear the EXIF and XMP flags.
-                   Flags = binary:at(Data, Pos + 8),
-                   [{Pos + 8, <<(Flags band (bnot 16#0C))>>, false} | Acc];
-               F when F == <<"EXIF">>; F == <<"XMP ">> ->
-                   %% Unknown chunk type: decoders skip it.
-                   [zeros(Pos + 8, Len), {Pos, <<"SCRB">>, false} | Acc];
-               _ -> Acc
-           end,
-    webp(Data, Pos + 8 + Len + (Len rem 2), RiffEnd, Acc1);
-webp(_Data, _Pos, _RiffEnd, Acc) ->
-    Acc.
+    Next = Pos + 8 + Len + (Len rem 2),
+    case FourCC of
+        <<"VP8X">> when Pos =:= 12, Len >= 1, Pos + 8 < byte_size(Data) ->
+            %% Always the first chunk. Clear the EXIF and XMP flags.
+            Flags = binary:at(Data, Pos + 8),
+            Patch = {Pos + 8, <<(Flags band (bnot 16#0C))>>, false},
+            webp(Data, Next, RiffEnd, Count, [Patch | Acc]);
+        F when (F == <<"EXIF">> orelse F == <<"XMP ">>), Count >= ?MAX_BLOCKS ->
+            {full, zero_rest(Data, Pos, Acc)};
+        F when F == <<"EXIF">>; F == <<"XMP ">> ->
+            %% Unknown chunk type: decoders skip it. The claimed length can be
+            %% up to 4 GB, whatever the file's size. It can also run past
+            %% RiffEnd, where webp/1 zeroes everything anyway.
+            Zeros = zeros(Pos + 8, min(Len, RiffEnd - (Pos + 8))),
+            webp(Data, Next, RiffEnd, Count + 1, [Zeros, {Pos, <<"SCRB">>, false} | Acc]);
+        _ ->
+            webp(Data, Next, RiffEnd, Count, Acc)
+    end;
+webp(_Data, _Pos, _RiffEnd, _Count, Acc) ->
+    {ok, Acc}.

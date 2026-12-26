@@ -29,6 +29,7 @@ services:
       - ./discord-theme.css:/etc/prosody/discord-theme.css:ro
       - ./sidebar-resize.js:/etc/prosody/sidebar-resize.js:ro
       - ./upload-links.js:/etc/prosody/upload-links.js:ro
+      - ./password-change.js:/etc/prosody/password-change.js:ro
       - ./nickname.js:/etc/prosody/nickname.js:ro
       - ./modules:/etc/prosody/modules:ro
       # Accounts, rooms, history, uploads, and community modules (custom_plugins/)
