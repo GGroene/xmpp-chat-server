@@ -13,6 +13,7 @@ It's built on XMPP, an open standard for chat. So you aren't tied to one app: an
 - **File and image sharing,** up to 100 MB per file, with location and camera data removed from photos
 - **Invite-only signup:** nobody can register without a link from you
 - **A web client** with a Discord-style dark theme, and support for apps such as Gajim and Dino
+- **An `#llm` channel,** where a language model on your own machine answers
 - **Temporary sharing** with someone elsewhere, without opening ports or showing your IP address
 
 Everyone who signs up gets these channels automatically:
@@ -22,19 +23,20 @@ Everyone who signs up gets these channels automatically:
 | `#general` | General chat |
 | `#nikke` | NIKKE |
 | `#announcements` | Server news. Only moderators can post |
+| `#llm` | Chatting with the local LLM |
 
 ## How it fits together
 
 ```text
  Browser ───────── web client, port 5280 ──┐
-                                           ├── Prosody or ejabberd
- Gajim, Dino ───── XMPP, port 5222 ────────┘   (in Docker)
-                                                    │
+                                           ├── Prosody or ejabberd ─── LLM server
+ Gajim, Dino ───── XMPP, port 5222 ────────┘   (in Docker)             (optional, on
+                                                    │                   your machine)
                                                     │
                                                accounts, history, files
 ```
 
-One container does all the work: chat, web client, uploads and invite pages.
+One container does all the work: chat, web client, uploads and invite pages. The LLM server is separate and optional. Without it, everything except the assistant in `#llm` works.
 
 By default the server only listens on your own computer (`127.0.0.1`), and accounts look like `name@localhost`.
 
@@ -72,6 +74,8 @@ You need Docker with Compose, `bash`, `curl` and an internet connection. On Wind
 
 4. **Try a second account.** The script also prints an invite link. Open it in a private browser window and pick a username.
 
+5. **Set up the assistant,** if you want one: [connect an LLM server](llm-channel.md#connecting-the-llm-server) and [write a system prompt](llm-channel.md#system-prompt).
+
 Both servers use the same ports, so run one at a time, or [give one other ports](../README.md#switching-between-the-two). If you have already set other ports in the folder's `.env`, use those in the addresses on this page.
 
 ## Using the chat
@@ -84,6 +88,7 @@ Good to know:
 - **Nickname:** in the web client, set it under Your Profile → Nickname. It applies to every channel.
 - **Photos and files:** upload them from the message box. They're kept until they're deleted or the upload space runs out.
 - **Deleting messages:** moderators can delete other people's messages.
+- **`#llm`:** just type, and the assistant answers. `!reset` makes it forget the conversation. See [LLM channel](llm-channel.md).
 
 ## Running the server
 
@@ -108,6 +113,7 @@ The server never starts by itself, not even after a reboot.
 | | Prosody | ejabberd |
 |---|---|---|
 | Accounts, messages and files | `prosody/data/` ([how](../prosody/README.md#storage)) | two Docker volumes ([how](../ejabberd/README.md#whats-different-or-missing)) |
+| Your system prompt | `prosody/prompts/llm.txt` | `ejabberd/prompts/llm.txt` |
 | Your ports and addresses, if you set any | `prosody/.env` | `ejabberd/.env` |
 
 ## Privacy and security
@@ -116,6 +122,7 @@ The server never starts by itself, not even after a reboot.
 - **Invite-only.** An invite link works once and expires.
 - **Photos are cleaned.** Location, camera details and similar data are removed from JPEG, PNG and WebP files. Other formats, such as HEIC, GIF and video, are stored as they are.
 - **You can read what's on the server.** Channel messages aren't end-to-end encrypted by default, and whoever runs the server can read them in its database.
+- **The LLM stays local** as long as `LLM_API_URL` points to your own machine. If you point it to an online service, everything said in `#llm` goes there.
 - **Sharing goes through Cloudflare.** While `tunnel.sh` runs, Cloudflare could in principle read the traffic. The other person doesn't see your IP address.
 
 More about this is in [Prosody's privacy section](../prosody/README.md#privacy).
@@ -142,11 +149,13 @@ To run it as a real public server with your own domain, follow the [VPS guide](.
 | MAM | The history kept on the server ("message archive management") |
 | Converse.js | The web client |
 | Tunnel | The temporary public address that `tunnel.sh` makes |
+| System prompt | The instructions that tell the assistant how to behave |
 
 ## Where to read more
 
 | Page | About |
 |---|---|
+| [LLM channel](llm-channel.md) | The assistant: commands, system prompt, settings and problems |
 | [Prosody README](../prosody/README.md) | Everything about the Prosody version |
 | [ejabberd README](../ejabberd/README.md) | Everything about the ejabberd version |
 | [VPS guide](../prosody/VPS.md) | Moving to a public server |

@@ -148,33 +148,9 @@ The script starts a quick tunnel at a random `https://<words>.trycloudflare.com`
 
 ## LLM channel
 
-Everything said in `#llm` goes to a local LLM, which answers as `assistant`. Our own `mod_llm_channel` does this with any OpenAI-compatible server, such as `llama-server`.
+Everything said in `#llm` goes to a local LLM, which answers as `assistant`. See [LLM channel](../docs/llm-channel.md) for how to use it, the `!reset` command, your own system prompt (`prosody/prompts/llm.txt`, which git ignores), the settings, and connecting the LLM server. It works the same on ejabberd.
 
-**Connecting it.** The container reaches this machine at `host.docker.internal`, which is Docker's bridge address (`172.17.0.1`), so an LLM server that listens only on `127.0.0.1` is out of reach. Make `llama-server` listen on both:
-
-```sh
-llama-server --host 127.0.0.1,172.17.0.1 --port 9931 ...
-```
-
-Other machines still can't connect to it the normal way, but all your Docker containers can. Don't use `0.0.0.0`, which opens it to your whole network. For another address or port, set `LLM_API_URL` in `prosody/.env`. The model name is `llm_model` in `prosody.cfg.lua`.
-
-**System prompt.** Put yours in `prosody/prompts/llm.txt` and restart Prosody (`docker compose restart`). Git ignores that file, so your prompt stays out of the repo. Without it, the assistant gets a short, neutral prompt.
-
-**Settings per channel.** Defaults are in `llm_channels` in `prosody.cfg.lua`. A channel's owners can override them in the web client: channel menu → **Configure**, under "LLM assistant". Changes apply from the next message, and emptying a field goes back to the default. There you can set:
-- the system prompt (blank lines in it are dropped)
-- nickname, model, temperature, top P and maximum reply length
-- how many recent messages the model sees
-- whether it thinks before answering, and whether it only answers when mentioned
-
-The same form turns the assistant on in any other channel.
-
-**Good to know:**
-- Everyone in the channel shares one conversation, and the model sees their nicknames.
-- `!reset` makes it forget the conversation so far. So does restarting Prosody. The channel's own history stays.
-- Messages that are edited or deleted by a moderator change for the model too.
-- It answers one message at a time. Messages sent meanwhile are answered together afterwards.
-- Each user gets 10 messages per minute (`llm_rate_limit`). While `tunnel.sh` runs, the people you invited can use your GPU too.
-- Questions and answers are kept in the channel history forever, like in any other channel.
+In Prosody, our own `modules/mod_llm_channel.lua` does this. The assistant isn't a real member of the channel: it has no account and isn't in the member list, but nobody else can take its nickname. Settings changed in the channel's form are stored with the channel, in `data/`.
 
 ## Rate limiting
 

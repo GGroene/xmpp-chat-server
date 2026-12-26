@@ -71,9 +71,9 @@ ejabberd has a built-in `mod_conversejs`, but its `conversejs_options` only acce
 
 ## LLM channel
 
-Everything said in `#llm` goes to a local LLM, which answers as `assistant`. It works like [the Prosody version](../prosody/README.md#llm-channel), which also explains how to make `llama-server` reachable from the container: same settings, same "LLM assistant" section in the channel's **Configure** form, same `!reset`. In `ejabberd.yml` it's `mod_llm_channel`. To use another LLM server, set `LLM_API_URL` in `ejabberd/.env`. The system prompt goes in `ejabberd/prompts/llm.txt`, which git ignores; `docker compose restart` applies a change.
+Everything said in `#llm` goes to a local LLM, which answers as `assistant`. See [LLM channel](../docs/llm-channel.md) for how to use it, the `!reset` command, your own system prompt (`ejabberd/prompts/llm.txt`, which git ignores), the settings, and connecting the LLM server. In `ejabberd.yml` it's `mod_llm_channel`.
 
-Behind the scenes it differs a little:
+Behind the scenes it differs a little from the Prosody version:
 - **The assistant is a real member of the channel.** It has no account: the module serves the internal address `llm.localhost`, and the assistant joins as `<channel>@llm.localhost`. So it's in the member list.
 - **It becomes a channel member** (the affiliation) where it's turned on, so it can also speak in moderated channels such as `#announcements`.
 - **If an admin kicks it,** it stays away until the channel's settings are saved or the server restarts.

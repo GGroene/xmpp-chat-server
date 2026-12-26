@@ -250,8 +250,8 @@ modules:
 
   # Chat with a local LLM in a channel (ours, see modules/).
   mod_llm_channel:
-    # OpenAI-compatible, e.g. llama-server. See README.md for how to make it
-    # reachable from the container.
+    # OpenAI-compatible, e.g. llama-server. See ../docs/llm-channel.md for how
+    # to make it reachable from the container.
     api_url: "@LLM_API_URL@"
     model: gemma-4-12b-it-qat-q4_0 # As listed by <api_url>/models
     rate_limit: 10 # Messages per user per minute

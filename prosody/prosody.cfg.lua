@@ -161,8 +161,8 @@ Component ("groups." .. domain) "muc"
 	muc_log_all_rooms = true
 	muc_log_expires_after = "never"
 
-	-- The LLM server (OpenAI-compatible, e.g. llama-server). See README.md for
-	-- how to make it reachable from the container.
+	-- The LLM server (OpenAI-compatible, e.g. llama-server). See
+	-- ../docs/llm-channel.md for how to make it reachable from the container.
 	llm_api_url = ENV_LLM_API_URL or "http://host.docker.internal:9931/v1"
 	llm_model = "gemma-4-12b-it-qat-q4_0" -- As listed by <llm_api_url>/models
 	llm_rate_limit = 10 -- Messages per user per minute

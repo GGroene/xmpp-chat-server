@@ -11,6 +11,10 @@ Each folder is self-contained: `cd` into it and run `./setup.sh`. Both use ports
 
 Both are **local testing profiles**: everything listens on `127.0.0.1` only, and users are `name@localhost`.
 
+**New here?** Start with the [introduction](docs/introduction.md): what you get, how to choose between the two, and how to set it up and use it.
+
+Both have an `#llm` channel, where a local LLM answers. See [LLM channel](docs/llm-channel.md) for its commands and settings, and how to give it your own system prompt.
+
 ## Switching between the two
 
 Stop one before starting the other, each from its own folder:
