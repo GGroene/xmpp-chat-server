@@ -110,6 +110,8 @@ create_channel general "General chat"
 create_channel nikke "NIKKE"
 # Moderated: only moderators (owners/admins) can post, like a Discord announcements channel.
 create_channel announcements "Server news" "moderated = true"
+# Answered by the local LLM (llm_channels in prosody.cfg.lua).
+create_channel llm "Chat with the local LLM"
 
 echo "==> Invite link (single use, valid 7 days)"
 shell invite create_account "$DOMAIN" --expires-after 7d

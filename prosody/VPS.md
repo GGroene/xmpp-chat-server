@@ -108,6 +108,8 @@ services:
 
 Keep the `discord-theme.css`, `sidebar-resize.js`, `upload-links.js`, `password-change.js` and `nickname.js` mounts. The config reads these files, and Prosody refuses to start if one is missing. If you drop the theme, also remove the `conversejs_tags` block from the config. The `modules` mount provides `mod_share_libjs`, which styles the invite and registration pages.
 
+The `#llm` channel needs an LLM server that the VPS can reach (see [LLM channel](README.md#llm-channel)). Without one, remove `"llm_channel"` from the `groups.` component's modules, `llm` from `default_bookmarks`, and the `create_channel llm` line from `setup.sh`. With one, also keep the `LLM_API_URL` and `extra_hosts` lines of the local compose file.
+
 Then `mkdir -p certs`.
 
 The local compose file uses `restart: "no"`, so the server only runs when you start it. For a VPS, use `restart: unless-stopped` as above, so it comes back after a reboot or crash.

@@ -24,6 +24,11 @@ services:
     environment:
       # Public base URL for links; tunnel.sh sets it to the tunnel's address.
       PROSODY_HTTP_BASE: ${PROSODY_HTTP_BASE:-http://localhost:5280/}
+      # The LLM server for the #llm channel, as seen from the container.
+      LLM_API_URL: ${LLM_API_URL:-http://host.docker.internal:9931/v1}
+    extra_hosts:
+      # This machine, for the LLM server (Docker's bridge address, 172.17.0.1).
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./prosody.cfg.lua:/etc/prosody/prosody.cfg.lua:ro
       - ./discord-theme.css:/etc/prosody/discord-theme.css:ro

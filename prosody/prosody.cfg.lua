@@ -76,6 +76,10 @@ archive_expires_after = "1y"
 
 log = { info = "*console" }
 
+-- Also look names up in /etc/hosts, which Prosody's resolver skips by default.
+-- Docker puts host.docker.internal there (see llm_api_url below).
+unbound = { hoststxt = true }
+
 certificates = "certs"
 
 -- Everything HTTP is served from one host/port.
@@ -96,6 +100,7 @@ default_bookmarks = {
 	{ jid = "general@groups." .. domain; name = "general"; autojoin = true };
 	{ jid = "nikke@groups." .. domain; name = "nikke"; autojoin = true };
 	{ jid = "announcements@groups." .. domain; name = "announcements"; autojoin = true };
+	{ jid = "llm@groups." .. domain; name = "llm"; autojoin = true };
 }
 
 -- Pinned so the theme's CSS overrides keep matching Converse's markup.
@@ -145,6 +150,7 @@ Component ("groups." .. domain) "muc"
 	modules_enabled = {
 		"muc_mam";        -- Persistent, searchable channel history
 		"muc_moderation"; -- community: moderators can delete messages
+		"llm_channel";    -- ours: chat with a local LLM in a channel
 	}
 	restrict_room_creation = true -- Only server admins create channels
 	muc_room_default_persistent = true
@@ -154,6 +160,23 @@ Component ("groups." .. domain) "muc"
 	muc_log_by_default = true
 	muc_log_all_rooms = true
 	muc_log_expires_after = "never"
+
+	-- The LLM server (OpenAI-compatible, e.g. llama-server). See README.md for
+	-- how to make it reachable from the container.
+	llm_api_url = ENV_LLM_API_URL or "http://host.docker.internal:9931/v1"
+	llm_model = "gemma-4-12b-it-qat-q4_0" -- As listed by <llm_api_url>/models
+	llm_rate_limit = 10 -- Messages per user per minute
+	-- Channels the assistant answers in, and their settings. Channel owners can
+	-- override these in the channel's configuration form in their client. Also
+	-- available: model, top_p, thinking, mention_only (only answer when mentioned).
+	llm_channels = {
+		llm = {
+			nick = "assistant";
+			temperature = 0.7;
+			max_tokens = 1000; -- Maximum length of a reply
+			history = 20; -- Recent messages it sees
+		};
+	}
 
 -- File and image sharing.
 Component ("upload." .. domain) "http_file_share"
