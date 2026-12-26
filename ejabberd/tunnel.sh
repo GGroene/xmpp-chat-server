@@ -65,6 +65,8 @@ fi
 echo "    $url"
 
 echo "==> Pointing ejabberd at the tunnel"
+# The config may need a newer image (our modules are compiled into it).
+docker compose build -q ejabberd >/dev/null
 # start.sh turns HTTP_BASE into the config's HTTP_BASE keyword on start.
 HTTP_BASE="$url" docker compose up -d >/dev/null 2>&1
 

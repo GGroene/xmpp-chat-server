@@ -194,8 +194,8 @@ squash(Text) ->
 start_room(ServerHost, Room, MucHost) ->
     gen_server:cast(proc(ServerHost), {room_started, {Room, MucHost}}).
 
+%% The channel is being destroyed, or only made non-persistent.
 remove_room(ServerHost, Room, MucHost) ->
-    mnesia:dirty_delete(llm_channel, {Room, MucHost}),
     gen_server:cast(proc(ServerHost), {room_removed, {Room, MucHost}}).
 
 %% Add our fields to the channel's configuration form.
@@ -292,9 +292,11 @@ form_value(Name, _, Values, Default) ->
 %% ejabberd stops others from using the assistant's exact nickname. This also
 %% covers the same name in different case, and the time before it has joined.
 muc_filter_presence(#presence{from = From, type = available, lang = Lang} = Presence,
-                    #state{server_host = ServerHost, room = Room, host = MucHost}, Nick) ->
+                    #state{server_host = ServerHost, room = Room, host = MucHost, nicks = Nicks}, Nick) ->
     #{enabled := Enabled, nick := Reserved} = get_settings(ServerHost, {Room, MucHost}),
-    case Enabled andalso From#jid.lserver /= opt(ServerHost, host)
+    %% Someone who had the nickname before the assistant came keeps it.
+    HasIt = lists:member(jid:tolower(From), maps:get(Nick, Nicks, [])),
+    case Enabled andalso not HasIt andalso From#jid.lserver /= opt(ServerHost, host)
         andalso string:equal(Nick, Reserved, true) of
         true ->
             Err = xmpp:err_conflict(?T("That nickname is already in use by another occupant"), Lang),
@@ -355,7 +357,9 @@ handle_cast({room_started, Key}, Srv) ->
     erlang:send_after(1000, self(), {sync, Key}),
     {noreply, set_channel(Key, undefined, Srv)};
 handle_cast({room_removed, Key}, Srv) ->
-    {noreply, set_channel(Key, undefined, Srv)};
+    %% If it's being destroyed, it's gone in a moment.
+    erlang:send_after(1000, self(), {forget_if_gone, Key}),
+    {noreply, Srv};
 handle_cast({sync, Key}, Srv) ->
     {noreply, sync(Key, Srv)};
 handle_cast(sync_all, Srv) ->
@@ -365,6 +369,13 @@ handle_info({sync, Key}, Srv) ->
     {noreply, sync(Key, Srv)};
 handle_info(sync_all, Srv) ->
     {noreply, sync_all(Srv)};
+handle_info({forget_if_gone, {Room, MucHost} = Key}, Srv) ->
+    case mod_muc:find_online_room(Room, MucHost) of
+        {ok, _} -> {noreply, Srv};
+        error ->
+            mnesia:dirty_delete(llm_channel, Key),
+            {noreply, set_channel(Key, undefined, Srv)}
+    end;
 handle_info({http, {RequestId, Result}}, Srv) ->
     %% Not found: cancelled in the meantime.
     Found = [{Key, Channel} || {Key, #channel{job = {Id, _}} = Channel} <- maps:to_list(Srv#srv.channels),
@@ -416,11 +427,18 @@ sync({Room, MucHost} = Key, #srv{server_host = ServerHost, channels = Channels} 
                       Pid, jid:remove_resource(Me), affiliation, member, <<"">>),
                     ejabberd_router:route(
                       #presence{from = Me, to = jid:make(Room, MucHost, Nick),
-                                sub_els = [#muc{history = #muc_history{maxstanzas = 0}}]}),
+                                sub_els = [#muc{history = #muc_history{maxstanzas = 0},
+                                                password = room_password(Pid)}]}),
                     set_channel(Key, Channel, Srv);
                 error ->
                     Srv % start_room tells us when it exists
             end
+    end.
+
+room_password(Pid) ->
+    case mod_muc_room:get_config(Pid) of
+        {ok, #config{password_protected = true, password = Password}} -> Password;
+        _ -> undefined
     end.
 
 leave({Room, MucHost} = Key, #channel{nick = Nick}, Srv) when Nick /= undefined ->
@@ -475,9 +493,13 @@ handle_message(Msg, Nick, Key, #channel{log = Log} = Channel, Srv) ->
     Blank = string:trim(Body) == <<"">>,
     Encrypted = find_el(Msg, <<"encryption">>, ?NS_EME) /= false, % the body is only a placeholder
     Mine = Nick == Channel#channel.nick,
-    StanzaId = case xmpp:get_subtag(Msg, #stanza_id{by = #jid{}}) of
-                   #stanza_id{id = I} -> I;
-                   _ -> undefined
+    %% The ID the channel gave it. Others may be in there too: the sender can
+    %% add any that don't claim to be from the channel.
+    StanzaId = case [I || #stanza_id{by = #jid{luser = U, lserver = S}, id = I}
+                              <- xmpp:get_subtags(Msg, #stanza_id{by = #jid{}}),
+                          {U, S} == Key] of
+                   [I | _] -> I;
+                   [] -> undefined
                end,
     case {xmpp:get_subtag(Msg, #message_retract{}), find_el(Msg, <<"replace">>, ?NS_CORRECT)} of
         {#message_retract{id = Id}, _} ->
@@ -665,14 +687,19 @@ finish_job(Result, Key, #channel{job = {_, LastRef}, log = Log, nick = Nick} = C
                            insert_after(LastRef, Entry, Log)
                    end;
                {error, Notice, Reason} ->
-                   ?ERROR_MSG("~ts: request to the LLM server failed: ~ts",
-                              [room_name(Key), string:slice(Reason, 0, 500)]),
+                   %% ~p, because the server's response may not be valid UTF-8.
+                   ?ERROR_MSG("~ts: request to the LLM server failed: ~p",
+                              [room_name(Key), binary:part(Reason, 0, min(500, byte_size(Reason)))]),
                    notice(Notice, Key, Srv),
                    Log
            end,
     Channel1 = Channel#channel{job = undefined, log = Log1},
-    if Channel1#channel.pending, Log1 /= [] -> start_job(Key, Channel1, Srv);
-       true -> set_channel(Key, Channel1#channel{pending = false}, Srv)
+    %% The message we were still to answer may have been deleted meanwhile.
+    case last(1, Log1) of
+        [#{role := user, ref := Ref}] when Ref /= LastRef, Channel#channel.pending ->
+            start_job(Key, Channel1, Srv);
+        _ ->
+            set_channel(Key, Channel1#channel{pending = false}, Srv)
     end.
 
 %% The reply goes after the last message the model saw: newer ones are still
@@ -705,14 +732,22 @@ http_error(Body) ->
 
 %% Make the model's text safe to send, and remove a "nickname: " at the start:
 %% models sometimes copy that from the other messages, with their own nickname
-%% or that of the person they're answering.
+%% or that of the person they're answering. It can also come after an opening
+%% like "*sighs*".
 clean_reply(Text, Nicks) ->
     Text1 = string:trim(<< <<C/utf8>> || <<C/utf8>> <= Text,
                                          C >= 32 orelse C == $\n orelse C == $\t,
                                          C /= 127, C /= 16#FFFE, C /= 16#FFFF >>),
-    Lower = string:lowercase(Text1),
+    OpeningSize = case re:run(Text1, <<"^\\*[^*\\n]+\\*\\s*">>, [{capture, first, index}]) of
+                      {match, [{0, Size}]} -> Size;
+                      nomatch -> 0
+                  end,
+    <<Opening:OpeningSize/binary, Rest/binary>> = Text1,
+    Lower = string:lowercase(Rest),
     case [N || N <- Nicks, string:prefix(Lower, <<(string:lowercase(N))/binary, ":">>) /= nomatch] of
-        [N | _] -> string:trim(string:slice(Text1, string:length(N) + 1));
+        [N | _] ->
+            Rest1 = string:trim(string:slice(Rest, string:length(N) + 1)),
+            <<Opening/binary, Rest1/binary>>;
         [] -> Text1
     end.
 

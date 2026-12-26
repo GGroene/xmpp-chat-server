@@ -182,6 +182,14 @@ for _, setting in ipairs(settings) do
 			module:log("warn", "%s: nickname for the assistant is in use, keeping the old one", room.jid);
 			return;
 		end
+		if name == "enabled" and value then
+			-- The same form may set a new nickname, before or after this.
+			local nick = nickname(event.fields["x-llm_nick"] or "") or get_setting(room, "nick");
+			if room:get_occupant_by_nick(room.jid .. "/" .. nick) then
+				module:log("warn", "%s: not turning on the assistant: its nickname is in use", room.jid);
+				return;
+			end
+		end
 
 		if value == base_setting(room, name) then value = nil; end
 		set_override(room, name, value);
@@ -195,6 +203,8 @@ local function refuse_nick(event)
 	local occupant = event.dest_occupant or event.occupant;
 	local room = event.room;
 	if not occupant or not get_setting(room, "enabled") then return; end
+	-- Someone who had the nickname before the assistant came keeps it.
+	if event.orig_occupant and event.orig_occupant.nick == occupant.nick then return; end
 	local nick = jid_resource(occupant.nick);
 	if nick and nick:lower() == get_setting(room, "nick"):lower() then
 		event.origin.send(st.error_reply(event.stanza, "cancel", "conflict", "This nickname belongs to the assistant", room.jid));
@@ -221,6 +231,25 @@ local function send_chat_state(room, state)
 	room:broadcast(assistant_message(room):tag(state, { xmlns = xmlns_chatstates }):up());
 end
 
+-- True while we broadcast, so that our own hook ignores the message even if an
+-- occupant has the same nickname.
+local broadcasting = false;
+
+local function broadcast(room, message)
+	broadcasting = true;
+	local ok, err = pcall(room.broadcast_message, room, message);
+	broadcasting = false;
+	if not ok then module:log("error", "%s: could not post: %s", room.jid, err); end
+end
+
+-- The ID the channel gave a message. Others may be in there too: the sender
+-- can add any that don't claim to be from the channel.
+local function get_stanza_id(room, stanza)
+	for tag in stanza:childtags("stanza-id", xmlns_stanza_id) do
+		if tag.attr.by == room.jid then return tag.attr.id; end
+	end
+end
+
 -- Something about the assistant rather than from the model. Not archived.
 local function notice(room, body, occupant)
 	local message = assistant_message(room, body)
@@ -229,7 +258,7 @@ local function notice(room, body, occupant)
 	if occupant then
 		room:route_to_occupant(occupant, message);
 	else
-		room:broadcast_message(message);
+		broadcast(room, message);
 	end
 end
 
@@ -292,12 +321,15 @@ local function clean_reply(text, nick, log)
 	text = text:gsub("\r\n?", "\n"):gsub("[\0-\8\11-\31\127]", ""):gsub("\239\191[\190\191]", "");
 	text = text:gsub("^%s+", ""):gsub("%s+$", "");
 	-- Models sometimes copy the "nickname: " format of the other messages,
-	-- with their own nickname or that of the person they're answering.
+	-- with their own nickname or that of the person they're answering. It can
+	-- also come after an opening like "*sighs*".
+	local opening = text:match("^%*[^*\n]+%*%s*") or "";
+	local rest = text:sub(#opening + 1);
 	local nicks = { nick };
 	for _, entry in ipairs(log) do nicks[#nicks + 1] = entry.nick; end
 	for _, name in ipairs(nicks) do
-		if text:sub(1, #name + 1):lower() == name:lower() .. ":" then
-			text = text:sub(#name + 2):gsub("^%s+", "");
+		if rest:sub(1, #name + 1):lower() == name:lower() .. ":" then
+			text = opening .. rest:sub(#name + 2):gsub("^%s+", "");
 			break;
 		end
 	end
@@ -334,7 +366,7 @@ local function finish_job(room_jid, job, body, code)
 				or "Sorry, the language model returned an empty answer.");
 		else
 			local message = assistant_message(room, text):tag("active", { xmlns = xmlns_chatstates }):up();
-			room:broadcast_message(message);
+			broadcast(room, message);
 			-- After the last message the model saw: newer ones are still unanswered.
 			local log, position = conversation.log, 1;
 			for i = #log, 1, -1 do
@@ -343,12 +375,18 @@ local function finish_job(room_jid, job, body, code)
 			table.insert(log, position, {
 				role = "assistant";
 				body = text;
-				stanza_id = message:find("{" .. xmlns_stanza_id .. "}stanza-id@id");
+				stanza_id = get_stanza_id(room, message);
 			});
 		end
 	end
 
-	if conversation.pending then start_job(room, conversation); end
+	-- The message we were still to answer may have been deleted meanwhile.
+	local newest = conversation.log[#conversation.log];
+	if conversation.pending and newest and newest.role == "user" and newest ~= job.last then
+		start_job(room, conversation);
+	else
+		conversation.pending = nil;
+	end
 end
 
 function start_job(room, conversation)
@@ -442,7 +480,7 @@ end
 -- response has to wait for the next tick.
 module:hook("muc-broadcast-message", function (event)
 	local room, stanza = event.room, event.stanza;
-	if not get_setting(room, "enabled") then return; end
+	if broadcasting or not get_setting(room, "enabled") then return; end
 
 	local conversation = get_conversation(room);
 	local from = stanza.attr.from;
@@ -484,7 +522,7 @@ module:hook("muc-broadcast-message", function (event)
 		nick = nick;
 		body = body;
 		id = stanza.attr.id;
-		stanza_id = stanza:find("{" .. xmlns_stanza_id .. "}stanza-id@id");
+		stanza_id = get_stanza_id(room, stanza);
 	};
 	while #log > MAX_HISTORY do table.remove(log, 1); end
 

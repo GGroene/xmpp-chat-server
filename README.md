@@ -4,8 +4,8 @@ A self-hosted chat community in Docker: persistent text channels, roles, file an
 
 | Folder | Server | |
 |---|---|---|
-| [`prosody/`](prosody/README.md) | [Prosody 13](https://prosody.im) | The original. Community modules plus two of our own in Lua |
-| [`ejabberd/`](ejabberd/README.md) | [ejabberd 26.04](https://www.ejabberd.im) | A rebuild. Most features are built in, plus two modules of our own in Erlang. Its README maps each Prosody piece to its ejabberd counterpart |
+| [`prosody/`](prosody/README.md) | [Prosody 13](https://prosody.im) | The original. Community modules plus a few of our own in Lua |
+| [`ejabberd/`](ejabberd/README.md) | [ejabberd 26.04](https://www.ejabberd.im) | A rebuild. Most features are built in, plus a few modules of our own in Erlang. Its README maps each Prosody piece to its ejabberd counterpart |
 
 Each folder is self-contained: `cd` into it and run `./setup.sh`. Both use ports 5222 and 5280 by default, so run one at a time, or move either one to other ports (see its README).
 
@@ -17,8 +17,10 @@ Stop one before starting the other, each from its own folder:
 
 ```sh
 (cd prosody && docker compose stop)
-(cd ejabberd && docker compose up -d)
+(cd ejabberd && docker compose up -d --build)
 ```
+
+`--build` matters after pulling changes: ejabberd's modules are compiled into its image, and it won't start if the config names a module the image doesn't have.
 
 Their data is separate. Accounts, channels and history on one don't exist on the other, even though both use `localhost`.
 
