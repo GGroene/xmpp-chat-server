@@ -10,6 +10,13 @@ services:
     # Never start on its own (not at boot, not after a crash): only when
     # explicitly started with 'docker compose up -d', setup.sh or tunnel.sh.
     restart: "no"
+    # For rootless Podman, set USERNS_MODE=keep-id:uid=100,gid=102 in .env: it
+    # maps you to the image's prosody user, so that user owns ./data inside the
+    # container (the image can't start if root owns it). Leave it unset for
+    # Docker, which rejects that value. The entrypoint needs to start as root;
+    # it then runs Prosody as the owner of ./data.
+    user: "0:0"
+    userns_mode: ${USERNS_MODE:-}
     ports:
       # Bound to loopback only: reachable from this machine, not the network.
       - "127.0.0.1:${XMPP_PORT:-5222}:5222" # XMPP clients (Gajim, Dino, ...)
