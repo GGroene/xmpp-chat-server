@@ -22,3 +22,8 @@ backups/
 *.p12
 .env
 .env.*
+
+# The assistant's system prompts (the folders themselves are kept, for Docker)
+prosody/prompts/*
+ejabberd/prompts/*
+!.gitkeep

@@ -37,5 +37,6 @@ services:
       - ./password-change.js:/etc/prosody/password-change.js:ro
       - ./nickname.js:/etc/prosody/nickname.js:ro
       - ./modules:/etc/prosody/modules:ro
+      - ./prompts:/etc/prosody/prompts:ro # llm.txt: system prompt for #llm
       # Accounts, rooms, history, uploads, and community modules (custom_plugins/)
       - ./data:/var/lib/prosody

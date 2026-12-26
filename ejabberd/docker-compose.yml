@@ -28,6 +28,7 @@ services:
     volumes:
       - ./ejabberd.yml:/opt/ejabberd/conf/ejabberd.yml:ro
       - ./web/conversejs:/opt/ejabberd/web/conversejs:ro
+      - ./prompts:/opt/ejabberd/prompts:ro # llm.txt: system prompt for #llm
       # All state, in Docker volumes (the container runs as uid 9000, so a
       # folder in the repo would need its owner changed first).
       - database:/opt/ejabberd/database # accounts, rooms, history (SQLite + Mnesia)

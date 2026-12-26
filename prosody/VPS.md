@@ -101,6 +101,7 @@ services:
       - ./password-change.js:/etc/prosody/password-change.js:ro
       - ./nickname.js:/etc/prosody/nickname.js:ro
       - ./modules:/etc/prosody/modules:ro
+      - ./prompts:/etc/prosody/prompts:ro
       - ./data:/var/lib/prosody
       - ./certs:/etc/prosody/certs
       - /etc/letsencrypt:/etc/letsencrypt:ro

@@ -169,9 +169,13 @@ Component ("groups." .. domain) "muc"
 	-- Channels the assistant answers in, and their settings. Channel owners can
 	-- override these in the channel's configuration form in their client. Also
 	-- available: model, top_p, thinking, mention_only (only answer when mentioned).
+	-- The system prompt comes from prompts/llm.txt, which git ignores. Without
+	-- that file, the module's own default is used.
+	local has_prompt, prompt = Lua.pcall(FileContents, "prompts/llm.txt")
 	llm_channels = {
 		llm = {
 			nick = "assistant";
+			system_prompt = has_prompt and prompt or nil;
 			temperature = 0.7;
 			max_tokens = 1000; -- Maximum length of a reply
 			history = 20; -- Recent messages it sees

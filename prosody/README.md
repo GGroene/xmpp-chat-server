@@ -158,6 +158,8 @@ llama-server --host 127.0.0.1,172.17.0.1 --port 9931 ...
 
 Other machines still can't connect to it the normal way, but all your Docker containers can. Don't use `0.0.0.0`, which opens it to your whole network. For another address or port, set `LLM_API_URL` in `prosody/.env`. The model name is `llm_model` in `prosody.cfg.lua`.
 
+**System prompt.** Put yours in `prosody/prompts/llm.txt` and restart Prosody (`docker compose restart`). Git ignores that file, so your prompt stays out of the repo. Without it, the assistant gets a short, neutral prompt.
+
 **Settings per channel.** Defaults are in `llm_channels` in `prosody.cfg.lua`. A channel's owners can override them in the web client: channel menu → **Configure**, under "LLM assistant". Changes apply from the next message, and emptying a field goes back to the default. There you can set:
 - the system prompt (blank lines in it are dropped)
 - nickname, model, temperature, top P and maximum reply length

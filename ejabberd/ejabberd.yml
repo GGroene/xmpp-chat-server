@@ -21,11 +21,13 @@ define_macro:
 # uploads, web client), like "http://localhost:5280". start.sh writes it from
 # the HTTP_BASE environment variable on every start, and tunnel.sh sets that to
 # the tunnel's address. (ejabberd can't read keywords from the environment.)
-# LLM_API_URL (see mod_llm_channel) works the same way.
+# LLM_API_URL (see mod_llm_channel) works the same way. The LLM_SYSTEM_PROMPT
+# macro comes from prompts/llm.txt.
 include_config_file:
   /opt/ejabberd/conf/http_base.yml:
     allow_only:
       - define_keyword
+      - define_macro
 
 hosts:
   - HOST
@@ -262,6 +264,8 @@ modules:
         temperature: 0.7
         max_tokens: 1000 # Maximum length of a reply
         history: 20 # Recent messages it sees
+        # From prompts/llm.txt, which git ignores (start.sh has the default).
+        system_prompt: LLM_SYSTEM_PROMPT
 
   # File and image sharing. Served through mod_strip_image_metadata (ours).
   mod_http_upload:
