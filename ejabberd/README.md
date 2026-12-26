@@ -11,7 +11,7 @@ cd ejabberd
 ./setup.sh
 ```
 
-The script builds the image (ejabberd plus our two Erlang modules), starts it, creates `admin@localhost` and **prints its password once**, creates `#general`, `#nikke` and `#announcements`, and prints a single-use invite link. It's safe to re-run.
+The script builds the image (ejabberd plus our own Erlang modules), starts it, creates `admin@localhost` and **prints its password once**, creates `#general`, `#nikke`, `#announcements` and `#llm` (see [LLM channel](#llm-channel)), and prints a single-use invite link. It's safe to re-run.
 
 Then open the web client at http://localhost:5280/conversejs/, or point Gajim or Dino at `localhost:5222`.
 
@@ -47,15 +47,16 @@ Then the web client is at http://localhost:25280/conversejs/, the web admin at h
 | `mod_default_bookmarks` (community) | `mod_default_bookmarks.erl` (ours, in `modules/`) |
 | `mod_strip_image_metadata.lua` (ours) | `mod_strip_image_metadata.erl` (ours, a direct port) |
 | `mod_conversejs` generating the page | A hand-written page in `web/conversejs/`, served by `mod_http_fileserver` |
+| `mod_llm_channel.lua` (ours) | `mod_llm_channel.erl` (ours) |
 | `mod_share_libjs` | Not needed: ejabberd's invite pages ship their own CSS |
 | `ENV_PROSODY_HTTP_BASE` | `HTTP_BASE`, written into the config by `start.sh` |
 | `prosody/data/` folder | Docker volumes `ejabberd_database` and `ejabberd_upload` |
 | SQLite (`prosody.sqlite`) | SQLite (`ejabberd.db`). Mnesia still holds a little internal state |
 | `authentication = "internal_hashed"` | `auth_password_format: scram` with SHA-256. ejabberd's default stores passwords in plain text |
 
-### Our two Erlang modules
+### Our Erlang modules
 
-Both are compiled into the image by the `Dockerfile`, so a change to them needs `docker compose up -d --build`.
+They are compiled into the image by the `Dockerfile`, so a change to them needs `docker compose up -d --build`.
 
 - **`mod_strip_image_metadata`**: ejabberd's upload module has no "upload finished" hook either. So this module is the HTTP handler for `/upload`: it passes each request on to `mod_http_upload`, and after a successful PUT it cleans the file before answering. The uploader only learns the download URL from that answer, so nobody can fetch the file before it's clean. That's tidier than the Prosody version, which has to patch `os.rename` inside another module. The scrubbing itself is a line-by-line port. On test JPEG (including trailing "motion photo" data), PNG and WebP files it produces byte-identical output to the Lua module.
 - **`mod_default_bookmarks`**: on account creation (the `register_user` hook), it writes the channel list from `DEFAULT_ROOMS` in `ejabberd.yml` to the user's bookmarks and copies them to PEP. The bookmarks carry no nickname, so each client joins with the user's own: in the web client, the profile nickname (Your Profile → Nickname), or the username if none is set.
@@ -67,6 +68,16 @@ ejabberd has a built-in `mod_conversejs`, but its `conversejs_options` only acce
 `password-change.js` fills two gaps in Converse's change-password form. If the server refuses the new password (for example "The password is too weak"), the form now says so instead of showing nothing. After a successful change it logs out and asks you to log in with the new password: otherwise the next refresh fails, because Converse still holds login keys for the old one.
 
 `nickname.js` keeps your nickname the same in every channel: your profile nickname (Your Profile → Nickname), or your username without one. Saving a new profile nickname renames you in every channel you're in and updates the channels' bookmarks, so the next login joins with it straight away. Entering a channel under another nickname (say, after changing it in another app) renames you there too. A `/nick` in one channel lasts until you next enter it or change your profile nickname. Without the plugin, Converse would auto-join before loading your profile and keep each channel's first nickname for good. It also fixes the notice others get when someone changes nickname: Converse 14 shows them its raw "Your nickname has been changed to %1$s" template, and the plugin replaces that with "old is now known as new".
+
+## LLM channel
+
+Everything said in `#llm` goes to a local LLM, which answers as `assistant`. It works like [the Prosody version](../prosody/README.md#llm-channel), which also explains how to make `llama-server` reachable from the container: same settings, same "LLM assistant" section in the channel's **Configure** form, same `!reset`. In `ejabberd.yml` it's `mod_llm_channel`. To use another LLM server, set `LLM_API_URL` in `ejabberd/.env`.
+
+Behind the scenes it differs a little:
+- **The assistant is a real member of the channel.** It has no account: the module serves the internal address `llm.localhost`, and the assistant joins as `<channel>@llm.localhost`. So it's in the member list.
+- **It becomes a channel member** (the affiliation) where it's turned on, so it can also speak in moderated channels such as `#announcements`.
+- **If an admin kicks it,** it stays away until the channel's settings are saved or the server restarts.
+- **Settings changed in the form** are in the Mnesia table `llm_channel`, in the database volume.
 
 ## Admin tasks
 

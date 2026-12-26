@@ -14,11 +14,14 @@ define_macro:
       name: nikke
     - jid: announcements@groups.@HOST@
       name: announcements
+    - jid: llm@groups.@HOST@
+      name: llm
 
 # Defines the HTTP_BASE keyword: the public base URL for links (invites,
 # uploads, web client), like "http://localhost:5280". start.sh writes it from
 # the HTTP_BASE environment variable on every start, and tunnel.sh sets that to
 # the tunnel's address. (ejabberd can't read keywords from the environment.)
+# LLM_API_URL (see mod_llm_channel) works the same way.
 include_config_file:
   /opt/ejabberd/conf/http_base.yml:
     allow_only:
@@ -242,6 +245,23 @@ modules:
       mam: true # Persistent, searchable channel history, kept forever
       allow_subscription: true
   mod_muc_admin: {}
+
+  # Chat with a local LLM in a channel (ours, see modules/).
+  mod_llm_channel:
+    # OpenAI-compatible, e.g. llama-server. See README.md for how to make it
+    # reachable from the container.
+    api_url: "@LLM_API_URL@"
+    model: gemma-4-12b-it-qat-q4_0 # As listed by <api_url>/models
+    rate_limit: 10 # Messages per user per minute
+    # Channels the assistant answers in, and their settings. Channel owners can
+    # override these in the channel's configuration form in their client. Also
+    # available: model, top_p, thinking, mention_only (only answer when mentioned).
+    channels:
+      llm:
+        nick: assistant
+        temperature: 0.7
+        max_tokens: 1000 # Maximum length of a reply
+        history: 20 # Recent messages it sees
 
   # File and image sharing. Served through mod_strip_image_metadata (ours).
   mod_http_upload:

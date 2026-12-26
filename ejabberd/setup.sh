@@ -59,6 +59,8 @@ create_channel nikke "NIKKE"
 # Moderated, and newcomers join as visitors: only moderators (owners/admins)
 # can post, like a Discord announcements channel.
 create_channel announcements "Server news" "moderated:true,members_by_default:false"
+# Answered by the local LLM (mod_llm_channel in ejabberd.yml).
+create_channel llm "Chat with the local LLM"
 
 echo "==> Invite link (single use, valid 7 days)"
 ctl generate_invite "$DOMAIN" | cut -f2
